@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>AI／智能体入口识别</title>
+	<link rel="stylesheet" href="/style.css">
+	<script src="/app.js" defer></script>
+</head>
+<body>
+	<header class="topbar">
+		<h1 class="wordmark">AI／智能体入口识别</h1>
+		<div class="topbar-actions">
+			<button id="open-batch" type="button" class="secondary" aria-haspopup="dialog">批量导入</button>
+			<button id="open-config" type="button" class="secondary" aria-haspopup="dialog">配置</button>
+		</div>
+	</header>
+	<main class="layout">
+		<section class="intro" aria-labelledby="headline">
+			<p class="eyebrow">公开信息 · 只读分析</p>
+			<h2 id="headline">识别指定页面</h2>
+			<p id="target-hint">只需授权起始地址。自动跟随通过公网检查的 301、302、307、308 跳转（包括跨域），只分析最终页面。裸公网 IPv4 默认使用 HTTP。</p>
+			<form id="run-form">
+				<label for="target">公网 IP 或网页地址</label>
+				<div class="input-row">
+					<input id="target" type="text" inputmode="url" placeholder="https://example.com" required spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="target-hint">
+					<button id="start-run" type="submit">开始识别</button>
+				</div>
+			</form>
+			<p id="run-status" class="status" role="status">请先在配置中添加授权地址。</p>
+			<button id="open-authorization" class="text-button" type="button" aria-haspopup="dialog" hidden>前往授权设置</button>
+		</section>
+		<section id="results" class="panel" aria-labelledby="results-title" hidden>
+			<div class="results-head">
+				<h2 id="results-title">识别结果</h2>
+				<button id="download-report" class="secondary" type="button" disabled>下载 Excel</button>
+			</div>
+			<p id="batch-progress" class="status" role="status"></p>
+			<button id="retry-batch" class="secondary" type="button" hidden>重新读取批量进度</button>
+			<p id="result-detail-status" class="status" role="status"></p>
+			<p id="download-status" class="status" role="status"></p>
+			<div class="table-scroll" tabindex="0" role="region" aria-label="识别结果表格">
+				<table class="result-table">
+					<thead>
+						<tr>
+							<th scope="col">ip</th>
+							<th scope="col">是否发现 AI／智能体入口</th>
+							<th scope="col">证据</th>
+							<th scope="col">详情</th>
+						</tr>
+					</thead>
+					<tbody id="result-rows"></tbody>
+				</table>
+			</div>
+		</section>
+	</main>
+	<dialog id="batch-dialog" aria-labelledby="batch-title">
+		<div class="dialog-head">
+			<h2 id="batch-title">批量导入</h2>
+			<button id="close-batch" type="button" class="secondary" autofocus>关闭</button>
+		</div>
+		<div class="batch-draft">
+			<div class="batch-tools">
+				<p id="batch-file-hint" class="hint">UTF-8 TXT 每行填写一个起始地址，空行忽略。文件最多 256 KiB，列表最多 100 行。</p>
+				<div class="batch-tool-actions">
+					<div class="batch-file-field">
+						<label for="batch-file">导入 TXT 文件</label>
+						<input id="batch-file" type="file" accept=".txt,text/plain" aria-describedby="batch-file-hint">
+					</div>
+					<button id="add-batch-row" type="button" class="secondary">添加站点</button>
+				</div>
+				<p id="batch-file-status" class="status" role="status"></p>
+			</div>
+			<div class="batch-list">
+				<p id="batch-empty" class="hint">尚未添加站点。</p>
+				<ol id="batch-rows" role="list" aria-label="站点地址"></ol>
+			</div>
+			<div class="batch-footer">
+				<p id="batch-preview-status" class="status" role="status">可提交 0 行，共 0 行。</p>
+				<button id="retry-batch-preview" type="button" class="secondary" hidden>重新检查地址</button>
+				<p id="batch-job-busy" class="hint" role="status" hidden>当前识别任务结束后才可提交。</p>
+				<p id="batch-submit-status" class="status" role="status"></p>
+				<div class="batch-confirm">
+					<p id="batch-authorization" class="hint">点击开始即确认本批起始地址已获授权，不修改全局授权列表。识别会跟随符合规则的公网跳转（含跨域）。</p>
+					<button id="start-batch" type="button" aria-describedby="batch-authorization" disabled>开始批量识别</button>
+				</div>
+			</div>
+		</div>
+	</dialog>
+	<dialog id="result-dialog" aria-labelledby="result-dialog-title">
+		<div class="dialog-head">
+			<h2 id="result-dialog-title">识别详情</h2>
+			<form method="dialog"><button class="secondary" autofocus>关闭</button></form>
+		</div>
+		<div id="result-dialog-body" class="result-dialog-body">
+			<p id="result-dialog-target" class="hint"></p>
+			<div id="result-dialog-verdict"></div>
+			<p id="result-dialog-types" class="hint" hidden></p>
+			<section aria-labelledby="result-basis-title">
+				<h3 id="result-basis-title">判定依据</h3>
+				<p id="result-basis"></p>
+				<p id="result-basis-refs" class="hint" hidden></p>
+			</section>
+			<section aria-labelledby="result-scope-title">
+				<h3 id="result-scope-title">验证范围</h3>
+				<p id="result-scope"></p>
+				<ul id="result-scope-notes" class="result-scope-notes" hidden></ul>
+			</section>
+			<section class="attack-analysis" aria-labelledby="attack-analysis-title">
+				<h3 id="attack-analysis-title">攻击面分析</h3>
+				<p id="attack-scope" class="cell-text"></p>
+				<div id="attack-unassessed" hidden>
+					<h4>未评估范围</h4>
+					<ul id="attack-unassessed-list" class="result-scope-notes"></ul>
+				</div>
+				<h4>攻击面清单</h4>
+				<p id="attack-empty" class="hint" hidden>本次无可列出的攻击面条目；这不代表无风险。</p>
+				<ul id="attack-surfaces" class="attack-surface-list" role="list"></ul>
+				<div id="attack-evidence" hidden>
+					<h4>证据索引</h4>
+					<ul id="attack-evidence-list" class="attack-evidence-list" role="list"></ul>
+				</div>
+			</section>
+			<details id="result-original" class="result-original">
+				<summary>查看原始证据与采集信息</summary>
+				<p id="result-original-evidence" class="cell-text"></p>
+				<p id="result-original-detail" class="cell-text" hidden></p>
+			</details>
+		</div>
+	</dialog>
+	<dialog id="config-dialog" aria-labelledby="config-title">
+		<div class="dialog-head">
+			<h2 id="config-title">配置</h2>
+			<form method="dialog"><button class="secondary">关闭</button></form>
+		</div>
+		<details id="authorized-urls">
+			<summary>授权网址 <span id="authorized-urls-count" class="hint" hidden></span></summary>
+			<p id="authorized-url-hint" class="hint">支持裸公网 IPv4、带协议的公网 IPv4 地址和 HTTPS 域名网址。仅对任务起始地址按协议、主机、端口和路径精确授权。</p>
+			<form id="authorized-urls-form">
+				<label for="authorized-url">公网 IP 或网页地址</label>
+				<div class="input-row">
+					<input id="authorized-url" type="text" inputmode="url" placeholder="https://example.com/docs" required spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="authorized-url-hint">
+					<button type="submit">添加</button>
+				</div>
+			</form>
+			<ul id="authorized-urls-list"></ul>
+			<p id="authorized-urls-status" class="status" role="status"></p>
+			<button id="retry-authorized-urls" type="button" class="secondary" hidden>重新加载网址</button>
+		</details>
+		<h3>模型配置</h3>
+		<p id="config-notice" class="status" role="status"></p>
+		<button id="retry-config" type="button" class="secondary" hidden>重新加载配置</button>
+		<div id="config-fields" hidden>
+			<label for="provider">服务商</label>
+			<select id="provider"></select>
+			<section id="native-fields" aria-label="服务商配置" hidden>
+				<p id="provider-auth-status"></p>
+				<div id="auth-controls" class="field-stack" hidden>
+					<label for="auth-method">认证方式</label>
+					<select id="auth-method"></select>
+					<button id="start-login" type="button" class="secondary">开始认证</button>
+				</div>
+				<section id="login-flow" aria-label="认证进度" hidden>
+					<p id="login-status" role="status"></p>
+					<div id="login-link"></div>
+					<form id="login-answer" class="field-stack" autocomplete="off" hidden></form>
+					<button id="cancel-login" type="button" class="secondary">取消认证</button>
+				</section>
+				<form id="select-model" class="field-stack">
+					<label for="model">模型</label>
+					<select id="model" required></select>
+					<label for="thinking">推理级别</label>
+					<select id="thinking" required></select>
+					<button id="save-model" type="submit">保存模型</button>
+				</form>
+			</section>
+			<form id="custom-fields" class="field-stack" autocomplete="off" hidden>
+				<p>协议：OpenAI Chat Completions</p>
+				<label for="base-url">Base URL</label>
+				<input id="base-url" type="url" required placeholder="https://api.example.com/v1" spellcheck="false">
+				<label for="model-id">模型 ID</label>
+				<input id="model-id" required spellcheck="false">
+				<label for="api-key">API Key</label>
+				<input id="api-key" type="password" autocomplete="new-password" aria-describedby="key-hint">
+				<p id="key-hint" class="hint"></p>
+				<button type="submit">测试并保存</button>
+			</form>
+		</div>
+	</dialog>
+</body>
+</html>
